@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-// /api/cron: oturum çerezi yoktur (GitHub Actions çağırır) ve kendi Bearer CRON_SECRET
+// /api/cron: oturum çerezi yoktur (Vercel Cron çağırır) ve kendi Bearer CRON_SECRET
 // doğrulamasını yapar. Buraya alınmazsa proxy onu /login'e yönlendirir ve cron hiç koşmaz.
 // /api/allowlist: Stratos sitesi çağırır, oturum çerezi yoktur ve kendi Bearer
 // ALLOWLIST_SYNC_TOKEN doğrulamasını yapar (token yoksa 401). Aksi halde proxy POST'u
