@@ -1,8 +1,9 @@
 name: Video Öneri Taraması
 
+# Zamanlama Vercel Cron'a taşındı (web/vercel.json → crons): GitHub, 60 gün commit
+# gelmeyen repolarda zamanlanmış iş akışlarını kendiliğinden kapatıyor. Bu iş akışı
+# yalnız elle tetikleme için duruyor; çift tarama olmasın diye schedule yok.
 on:
-  schedule:
-    - cron: "0 6 */2 * *" # 2 günde bir 06:00 UTC
   workflow_dispatch: {}
 
 jobs:

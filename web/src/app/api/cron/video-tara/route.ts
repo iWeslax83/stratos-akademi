@@ -11,6 +11,12 @@ export function authorize(request: Request, secret: string | undefined): boolean
   return header === `Bearer ${secret}`;
 }
 
+// Vercel Cron, CRON_SECRET tanımlıysa her çağrıya `Authorization: Bearer <CRON_SECRET>`
+// ekleyip GET atar (vercel.json → crons). POST elle tetikleme (curl) için kalıyor.
+export async function GET(request: Request): Promise<Response> {
+  return POST(request);
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!authorize(request, process.env.CRON_SECRET)) {
     return Response.json({ error: "yetkisiz" }, { status: 401 });

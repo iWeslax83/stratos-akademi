@@ -17,7 +17,7 @@ YouTube videolarını **önerir** (karar hep insanda).
 - **Next.js 16** (App Router, RSC + Server Actions, TypeScript, `src/`, `@/*` alias)
 - **Tailwind CSS v3** — amblemden türetilmiş palet: lacivert `#0e1a2e` gövde + tek turkuaz aksan `#4fb3bf`; Sora (başlık) + Plus Jakarta Sans (gövde); açık/koyu tema
 - **Supabase** — Postgres + Auth (Google OAuth) + RLS + Storage
-- **YouTube Data API v3** + **Gemini** — otomatik video önerileri (2 günde bir GitHub Actions cron)
+- **YouTube Data API v3** + **Gemini** — otomatik video önerileri (2 günde bir Vercel Cron)
 - **Vitest** + Testing Library
 - Dağıtım: Vercel
 
@@ -38,7 +38,7 @@ YouTube videolarını **önerir** (karar hep insanda).
 - **Kaynak kütüphanesi (`/kaynaklar`):** kaptanlar **link tabanlı** referans paylaşır (datasheet/CAD/BOM/repo); kategoriye göre gruplu; http(s) doğrulaması. Dosya yükleme yok (Storage gerekmez). Admin CRUD. (`0026`)
 - **Ders soru-cevap:** her ders sayfasında paylaşılan soru-cevap thread'i (kulüp bilgi tabanı); üye soru sorar, kaptan/akran yanıtlar; yeni soruda kaptanlara bildirim; yazan/admin siler. (`0027`)
 - **Bildirimler:** görev onay/red + yeni yorum + yeni duyuru/etkinlik + ders sorusu → in-app bildirim. Nav'daki zilde okunmamış sayacı; tıklayınca **popup panelde** açılır (mobilde alttan sheet) — ayrı sayfaya gitmek gerekmez.
-- **Otomatik video önerileri (`/admin/oneriler`):** GitHub Actions cron'u **2 günde bir** müfredat başlıklarıyla YouTube'u tarar; adaylar kalite kapısından (izlenme/süre/yaş eşikleri, dil, kopya/kara liste) geçer, Gemini uygunluk skoru verir, kuyruk `uygunluk + izlenme + tazelik` bileşik skoruna göre sıralanır (`0036`). Kaptan **Kabul** ederse video seçtiği modüle ders olur, **Reddet** ederse kalıcı kara listeye düşer. Hiçbir video admin onayı olmadan müfredata girmez. "Tarama Geçmişi" her koşunun hunisini gösterir (hangi eşik kaç videoyu eledi — `video_scan_runs`).
+- **Otomatik video önerileri (`/admin/oneriler`):** Vercel Cron **2 günde bir** müfredat başlıklarıyla YouTube'u tarar; adaylar kalite kapısından (izlenme/süre/yaş eşikleri, dil, kopya/kara liste) geçer, Gemini uygunluk skoru verir, kuyruk `uygunluk + izlenme + tazelik` bileşik skoruna göre sıralanır (`0036`). Kaptan **Kabul** ederse video seçtiği modüle ders olur, **Reddet** ederse kalıcı kara listeye düşer. Hiçbir video admin onayı olmadan müfredata girmez. "Tarama Geçmişi" her koşunun hunisini gösterir (hangi eşik kaç videoyu eledi — `video_scan_runs`).
 - **Admin paneli:** müfredat CRUD, quiz CRUD, üye/izin listesi yönetimi (davet/rol/ad/silme), görev tanımı CRUD, onay kuyruğu, duyuru/etkinlik/kaynak CRUD, video öneri kuyruğu.
 - **Analitik (`/admin/analitik`):** KPI şeridi (üye/aktif/bekleyen onay/tamamlanan ders/ort. tamamlama), **pasif üyeler** (14+ gün — kimi dürtmeli), dal bazlı tamamlama %, üye katılımı, en az tamamlanan dersler, quiz performansı. **CSV dışa aktarımı** (üyeler / dersler / quizler — `/api/admin/rapor`). Hesap saf `lib/admin/analytics`.
 
@@ -86,9 +86,14 @@ DATABASE_URL=postgresql://...   # Supabase → Settings → Database → Session
 ### Otomatik video önerileri kurulumu
 1. Google Cloud'da **YouTube Data API v3**'ü aç → `YOUTUBE_API_KEY`.
 2. [aistudio.google.com/apikey](https://aistudio.google.com/apikey)'dan Gemini anahtarı → `GOOGLE_API_KEY`.
-3. Rastgele uzun bir dizge üret → `CRON_SECRET`; **aynısını** GitHub repo secret'ı olarak ekle
-   (`CRON_SECRET`, `SITE_URL` ile birlikte — `.github/workflows/video-tara.yml` bunları kullanır).
-4. Cron 2 günde bir `POST /api/cron/video-tara`'ya vurur. Admin `/admin/oneriler`'den **elle de** tarama başlatabilir.
+3. Rastgele uzun bir dizge üret → `CRON_SECRET` olarak **Vercel ortam değişkenine** ekle. Vercel Cron
+   bunu görünce her çağrıya `Authorization: Bearer <CRON_SECRET>` başlığını kendisi ekler.
+4. `web/vercel.json` → `crons`: 2 günde bir 06:00 UTC'de `GET /api/cron/video-tara` (yalnız production
+   deploy'unda koşar; Hobby planında saat içinde herhangi bir dakikada tetiklenebilir). Admin
+   `/admin/oneriler`'den **elle de** tarama başlatabilir.
+   `.github/workflows/video-tara.yml` artık yalnız elle tetikleme içindir (`CRON_SECRET` + `SITE_URL`
+   GitHub secret'ları gerekir); zamanlama GitHub'da değil, çünkü GitHub 60 gün commit gelmeyen
+   repoda zamanlanmış iş akışını kapatıyor.
 
 ## Veritabanı (Supabase)
 
