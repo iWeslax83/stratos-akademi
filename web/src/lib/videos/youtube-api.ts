@@ -17,7 +17,7 @@ export async function searchVideoIds(
   query: string,
   deps: {
     apiKey: string; publishedAfter: string; max?: number;
-    fetchImpl?: typeof fetch; onError?: (m: string) => void;
+    fetchImpl?: typeof fetch; onError?: (m: string) => void; sinyal?: () => AbortSignal;
   },
 ): Promise<string[]> {
   const f = deps.fetchImpl ?? fetch;
@@ -33,7 +33,7 @@ export async function searchVideoIds(
   url.searchParams.set("publishedAfter", deps.publishedAfter);
   url.searchParams.set("key", deps.apiKey);
   try {
-    const res = await f(url.toString());
+    const res = await f(url.toString(), { signal: deps.sinyal?.() });
     if (!res.ok) {
       console.error("searchVideoIds HTTP", res.status);
       deps.onError?.(`YouTube search HTTP ${res.status}: ${await hataOzeti(res)}`);
@@ -75,7 +75,10 @@ function normalize(it: VideoItem): VideoDetail {
 
 export async function fetchVideoDetails(
   ids: string[],
-  deps: { apiKey: string; fetchImpl?: typeof fetch; onError?: (m: string) => void },
+  deps: {
+    apiKey: string; fetchImpl?: typeof fetch;
+    onError?: (m: string) => void; sinyal?: () => AbortSignal;
+  },
 ): Promise<VideoDetail[]> {
   if (ids.length === 0) return [];
   const f = deps.fetchImpl ?? fetch;
@@ -87,7 +90,7 @@ export async function fetchVideoDetails(
     url.searchParams.set("id", batch.join(","));
     url.searchParams.set("key", deps.apiKey);
     try {
-      const res = await f(url.toString());
+      const res = await f(url.toString(), { signal: deps.sinyal?.() });
       if (!res.ok) {
         console.error("fetchVideoDetails HTTP", res.status);
         deps.onError?.(`YouTube videos HTTP ${res.status}: ${await hataOzeti(res)}`);
