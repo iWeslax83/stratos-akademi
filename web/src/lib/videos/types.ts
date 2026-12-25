@@ -103,6 +103,7 @@ export type ScanPorts = {
   getPendingCountsByModule?: () => Promise<Record<string, number>>;
   recordRun?: (summary: ScanSummary, hata: string | null) => Promise<void>;
   getErrors?: () => string[]; // YouTube/Gemini çağrılarında biriken hatalar
+  sureDoldu?: () => boolean; // true olunca yeni sınıflandırma başlatılmaz, eldekiler yazılır
   getCurriculum: () => Promise<{ tracks: TrackRow[]; modules: ModuleRow[] }>;
   getExistingIds: () => Promise<Set<string>>;
   searchVideoIds: (query: string) => Promise<string[]>;

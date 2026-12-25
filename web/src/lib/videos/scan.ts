@@ -10,6 +10,9 @@ const RED_KAYIT_SINIRI = 5;
 const BASLIK_MAX = 120;
 const GEREKCE_MAX = 240;
 
+// Aramalar tek tek yapılınca (29 sorgu) tarama fonksiyonun 60 sn'lik sınırına dayanıyordu.
+const ARAMA_PARALEL = 5;
+
 function bosDiag(): ScanDiag {
   return {
     modul_sayisi: 0, sorgu_sayisi: 0, arama_sonucu: 0, tekil_id: 0, detay_cekilen: 0,
@@ -22,8 +25,9 @@ function bosDiag(): ScanDiag {
 
 export async function runVideoScan(ports: ScanPorts): Promise<ScanSummary> {
   const diag = bosDiag();
+  const taramaHatalari: string[] = [];
   const bitir = async (s: ScanSummary, hata: string | null = null): Promise<ScanSummary> => {
-    s.diag.hatalar = ports.getErrors ? ports.getErrors() : [];
+    s.diag.hatalar = [...(ports.getErrors?.() ?? []), ...taramaHatalari];
     await ports.recordRun?.(s, hata);
     return s;
   };
@@ -46,11 +50,14 @@ export async function runVideoScan(ports: ScanPorts): Promise<ScanSummary> {
 
   const idSet = new Set<string>();
   const sorguIdleri: { sorgu: string; ids: string[] }[] = [];
-  for (const q of queries) {
-    const ids = await ports.searchVideoIds(q);
-    sorguIdleri.push({ sorgu: q, ids });
-    diag.arama_sonucu += ids.length;
-    ids.forEach((id) => idSet.add(id));
+  for (let i = 0; i < queries.length; i += ARAMA_PARALEL) {
+    const grup = queries.slice(i, i + ARAMA_PARALEL);
+    const sonuclar = await Promise.all(grup.map((q) => ports.searchVideoIds(q)));
+    sonuclar.forEach((ids, k) => {
+      sorguIdleri.push({ sorgu: grup[k], ids });
+      diag.arama_sonucu += ids.length;
+      ids.forEach((id) => idSet.add(id));
+    });
   }
   diag.tekil_id = idSet.size;
 
@@ -69,14 +76,20 @@ export async function runVideoScan(ports: ScanPorts): Promise<ScanSummary> {
   }));
 
   const filtered = gecen.slice(0, ports.maxCandidates);
-  diag.siniflandirilan = filtered.length;
 
   // Tazelik, mekanik filtreyle aynı yaş sınırına göre ölçülür: filtreden geçen en eski
   // video tazelikte tam 0 alsın.
   const siralama = { now: ports.now, maxAgeYears: esikler.maxAgeYears };
 
   const rows: PendingRow[] = [];
+  // Bilerek sıralı: Gemini'nin dakikalık kotası düşük, paralel istek 429'u artırır.
   for (const v of filtered) {
+    if (ports.sureDoldu?.()) {
+      const kalan = filtered.length - diag.siniflandirilan;
+      taramaHatalari.push(`Süre doldu: ${kalan} aday bu taramada sınıflandırılamadı`);
+      break;
+    }
+    diag.siniflandirilan += 1;
     const c = await ports.classify(v, modules);
     if (!c) { diag.gemini_hata += 1; continue; }
     if (!c.uygun || !c.module_id) {

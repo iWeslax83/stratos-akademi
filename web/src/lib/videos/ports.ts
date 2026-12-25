@@ -10,6 +10,12 @@ export const VARSAYILAN_ESIKLER: Esikler = {
   maxAgeYears: 4,
 };
 
+// Dış çağrılara (YouTube + Gemini) ayrılan toplam süre. Cron route'unun maxDuration'ı 60 sn;
+// kalan pay, bulunan önerileri ve koşu kaydını DB'ye yazmak için.
+export const TARAMA_BUTCESI_MS = 45_000;
+// Tek bir çağrı en fazla bu kadar bekletilir: takılan istek bütün bütçeyi yemesin.
+const CAGRI_SINIRI_MS = 10_000;
+
 // Eşikleri ortam değişkeniyle gevşetebilmek için (küçük/niş müfredatlarda 10k izlenme çok sert olabilir).
 function esiklerFromEnv(): Esikler {
   const n = (v: string | undefined, d: number) => {
@@ -50,6 +56,10 @@ export function createProductionPorts(
   };
   const oluModeller = new Set<string>();
 
+  const bitis = Date.now() + TARAMA_BUTCESI_MS;
+  const sinyal = () =>
+    AbortSignal.timeout(Math.max(0, Math.min(CAGRI_SINIRI_MS, bitis - Date.now())));
+
   return {
     now,
     maxCandidates: 20,
@@ -59,6 +69,7 @@ export function createProductionPorts(
       modulBasinaMax: Number(process.env.VIDEO_MODUL_BASINA_MAX) || 3,
     },
     getErrors: () => hatalar,
+    sureDoldu: () => Date.now() >= bitis,
 
     async getCurriculum() {
       const { data: tracks, error: tErr } = await db.from("tracks").select("id, ad");
@@ -91,14 +102,15 @@ export function createProductionPorts(
       return ids;
     },
 
-    searchVideoIds: (q) => searchVideoIds(q, { apiKey: deps.youtubeKey, publishedAfter, onError, max: aramaSonucuFromEnv() }),
-    fetchVideoDetails: (ids) => fetchVideoDetails(ids, { apiKey: deps.youtubeKey, onError }),
+    searchVideoIds: (q) => searchVideoIds(q, { apiKey: deps.youtubeKey, publishedAfter, onError, sinyal, max: aramaSonucuFromEnv() }),
+    fetchVideoDetails: (ids) => fetchVideoDetails(ids, { apiKey: deps.youtubeKey, onError, sinyal }),
     classify: (v, modules) =>
       geminiClassify(v, modules, {
         apiKey: deps.geminiKey,
         models: process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL, ...MODEL_ZINCIRI] : undefined,
         oluModeller, // koşu boyunca paylaşılır: ölü model her video için yeniden denenmez
         onError,
+        sinyal,
       }),
 
     async insertPending(rows: PendingRow[]) {

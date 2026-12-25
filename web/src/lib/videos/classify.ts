@@ -56,6 +56,7 @@ export type ClassifyDeps = {
   models?: string[];
   fetchImpl?: typeof fetch;
   onError?: (m: string) => void;
+  sinyal?: () => AbortSignal;
   // Ölü model zincir boyunca hatırlanır: her video için baştan denenmez.
   oluModeller?: Set<string>;
 };
@@ -74,6 +75,7 @@ export async function geminiClassify(
     try {
       const res = await f(`${modelUrl(model)}?key=${deps.apiKey}`, {
         method: "POST",
+        signal: deps.sinyal?.(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: buildPrompt(v, modules) }] }],

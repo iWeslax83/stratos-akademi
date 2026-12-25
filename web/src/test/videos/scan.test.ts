@@ -225,3 +225,50 @@ describe("runVideoScan: sorgu bazında verim", () => {
     ]);
   });
 });
+
+describe("runVideoScan: süre sınırı", () => {
+  const cokModul = {
+    tracks: [{ id: "t1", ad: "T" }],
+    modules: Array.from({ length: 12 }, (_, k) => ({ id: "m" + k, track_id: "t1", ad: "M" + k })),
+  };
+
+  it("aramaları en fazla 5'erli paralel yapar ve sorgu sırasını korur", async () => {
+    let ayni = 0;
+    let enCok = 0;
+    const summary = await runVideoScan(ports({
+      getCurriculum: async () => cokModul,
+      searchVideoIds: async (q) => {
+        ayni += 1;
+        enCok = Math.max(enCok, ayni);
+        // İlk sorgular daha geç bitsin: sıra bitişe göre değil sorguya göre olmalı.
+        await new Promise((r) => setTimeout(r, q === "T M0" ? 20 : 2));
+        ayni -= 1;
+        return [q];
+      },
+      fetchVideoDetails: async () => [],
+    }));
+    expect(enCok).toBe(5);
+    expect(summary.diag.sorgu_ozeti!.map((s) => s.sorgu)).toEqual(cokModul.modules.map((m) => "T " + m.ad));
+  });
+
+  it("süre dolunca sınıflandırmayı bırakır, eldekileri yazar ve koşuyu kaydeder", async () => {
+    const ids = ["a1", "a2", "a3", "a4", "a5"];
+    let n = 0;
+    const insertPending = vi.fn(async (_rows: PendingRow[]) => {});
+    const recordRun = vi.fn(async () => {});
+    const summary = await runVideoScan(ports({
+      kalite: null,
+      searchVideoIds: async () => ids,
+      fetchVideoDetails: async () => ids.map(vd),
+      classify: async () => { n += 1; return { uygun: true, module_id: "m1", skor: 90, gerekce: "" }; },
+      sureDoldu: () => n >= 2,
+      insertPending,
+      recordRun,
+    }));
+    expect(n).toBe(2);
+    expect(insertPending.mock.calls[0][0]).toHaveLength(2);
+    expect(summary.diag.siniflandirilan).toBe(2);
+    expect(summary.diag.hatalar).toEqual(["Süre doldu: 3 aday bu taramada sınıflandırılamadı"]);
+    expect(recordRun).toHaveBeenCalledOnce();
+  });
+});
